@@ -1,6 +1,6 @@
 {
   "version": "4.38",
   "versionCode": 55,
-  "zipUrl": "https://github.com/xx2901318208/TCP_Optimiser_Module/releases/download/v4.38/TCP_Optimiser-4.38-55.zip",
-  "changelog": "https://xx2901318208.github.io/TCP_Optimiser_Module/CHANGELOG.md"
+  "zipUrl": "https://github.com/xx2901318208/TCP_Optimiser_Module/releases/latest/download/TCP_Optimiser-4.38-55.zip",
+  "changelog": "https://raw.githubusercontent.com/xx2901318208/TCP_Optimiser_Module/main/CHANGELOG.md"
 }
