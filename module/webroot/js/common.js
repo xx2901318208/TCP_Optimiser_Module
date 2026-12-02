@@ -83,8 +83,12 @@ export async function get_active_algorithm () {
 
 export async function get_active_qdisc(iface) {
 	try {
-		const moduleInfo = await readModuleProp();
-		const tcBin = moduleInfo && moduleInfo.moduleDir ? `${moduleInfo.moduleDir}/bin/tc` : 'tc';
+		// moduleDir 启动时就缓存在 router_state 里，直接用；以前这里每
+		// 次刷新（每 5 秒）都重新 cat 一遍 module.prop，多跑一次 exec。
+		// 缓存还没建好（极早期）时才回落到读文件。
+		const cachedDir = router_state.moduleInformation && router_state.moduleInformation.moduleDir;
+		const moduleInfo = cachedDir ? null : await readModuleProp();
+		const tcBin = cachedDir ? `${cachedDir}/bin/tc` : (moduleInfo && moduleInfo.moduleDir ? `${moduleInfo.moduleDir}/bin/tc` : 'tc');
 		const { stdout: qdiscRaw } = await exec(`${tcBin} qdisc show dev ${iface} 2>/dev/null`);
 		if (qdiscRaw) {
 			// Extract the very first word after 'qdisc ' (e.g., 'fq', 'netem', 'fq_codel')

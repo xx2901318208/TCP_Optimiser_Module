@@ -84,6 +84,22 @@
 	  <div class="setting-group">
 		<p class="help-text">打开后，手机发数据更积极：游戏里的小操作、语音里的每一句话不用等着攒，直接发出去；好久没动静的连接回来也不用重新热身。打游戏、打语音电话时反应更快。代价是费电和流量略多一点，大文件下载可能慢一点点。关掉就恢复正常。</p>
 	  </div>
+
+	  <div class="setting-group toggle-container">
+		<label id="set-ttl-label" for="set-ttl">修改 IP TTL</label>
+		<label class="toggle">
+		  <input type="checkbox" id="set-ttl">
+		  <span class="slider"></span>
+		</label>
+	  </div>
+
+	  <div class="setting-group" id="ttl-values">
+		<div class="setting-row">
+		  <label for="ttl-value">TTL 值</label>
+		  <input type="number" id="ttl-value" class="number-input" min="1" max="255" value="64">
+		</div>
+		<p class="help-text">TTL 是数据包最多能经过多少跳。64 是安卓标准值，一般不用改；开热点给其他设备用时填 65，经过手机转发一跳后正好回到 64，不容易被运营商按 TTL 识别成共享而限速。关掉开关就恢复 64。做法借鉴自 Net-Performance-Booster（它无条件写死 64），这里做成可选、可调、可恢复。</p>
+	  </div>
 	</div>
   </div>
   
@@ -94,6 +110,42 @@
 	<div class="setting-group toggle-container">
 		<button id="force-apply" class="apply-btn">强制应用</button>
 	</div>
+
+  <div class="collapsible-group">
+    <div class="collapsible-header">
+      <h4>预设</h4>
+      <span class="arrow">▼</span>
+    </div>
+    <div class="collapsible-content">
+	  <div class="setting-group">
+		<div class="setting-row">
+		  <label for="preset-select">内置预设</label>
+		  <select id="preset-select" class="dropdown">
+			<option value="balanced">均衡推荐</option>
+			<option value="wifi_speed">Wi-Fi 速度优先</option>
+			<option value="gaming">游戏低延迟</option>
+			<option value="download">下载吞吐优先</option>
+			<option value="powersave">稳定省电</option>
+		  </select>
+		</div>
+		<div class="setting-row">
+		  <button id="preset-apply" class="apply-btn">套用预设到上面的设置</button>
+		</div>
+		<p class="help-text">套用只是把预设填进上面的选项，还要点“应用 / 强制应用”才生效。预设里的算法不在本机内核里时，自动换成 cubic。</p>
+	  </div>
+	  <div class="setting-group">
+		<div class="setting-row">
+		  <label for="preset-json">自定义预设（JSON）</label>
+		</div>
+		<textarea id="preset-json" rows="5" style="width:100%;" placeholder="点“导出当前设置”生成一份，或粘贴一份预设 JSON 后点“导入到设置”"></textarea>
+		<div class="setting-row">
+		  <button id="preset-export" class="apply-btn">导出当前设置</button>
+		  <button id="preset-import" class="apply-btn">导入到设置</button>
+		</div>
+		<p class="help-text">导出的 JSON 可以存下来或发给别人；导入会把内容填进上面的选项，同样要点“应用”才生效。</p>
+	  </div>
+	</div>
+  </div>
 
   <div class="collapsible-group">
     <div class="collapsible-header">

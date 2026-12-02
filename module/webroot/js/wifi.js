@@ -108,7 +108,7 @@ export async function initWifi() {
 		{
 			const { errno: output } = await exec(`touch ${router_state.moduleInformation.moduleDir}/force_apply && chmod 644 ${router_state.moduleInformation.moduleDir}/force_apply`);
 			if(output == 0)
-				toast("请等待 5 秒以生效更改！");
+				toast("请等待片刻以生效更改！");
 		}
 	});
 

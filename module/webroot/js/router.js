@@ -30,6 +30,8 @@ const router_state = {
 		initcwndValue: null,
 		initrwndValue: null,
 		dataLowLatency: null,
+		ttlEnabled: null,
+		ttlValue: null,
 	},
 	wifiPageParams: {
 		wifiPowersaveOff: null,
@@ -185,6 +187,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 								break;
 							case 'settings':
 								module.initSettings();
+								break;
+							case 'stats':
+								module.initStats();
 								break;
 							case 'adblock':
 								module.initAdblock();

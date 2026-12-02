@@ -1,0 +1,31 @@
+<div class="card stats">
+	<div class="card-header">
+		<h3>网络统计</h3>
+	</div>
+	<div class="info-row">
+		<span class="label">当前接口</span>
+		<span id="stats_iface" class="value">—</span>
+	</div>
+	<div class="info-row">
+		<span class="label">下载速率</span>
+		<span id="stats_rx" class="value">—</span>
+	</div>
+	<div class="info-row">
+		<span class="label">上传速率</span>
+		<span id="stats_tx" class="value">—</span>
+	</div>
+	<div class="info-row">
+		<span class="label">平均 RTT</span>
+		<span id="stats_rtt" class="value">—</span>
+	</div>
+	<div class="info-row">
+		<span class="label">TCP 重传率（开机累计）</span>
+		<span id="stats_retrans" class="value">—</span>
+	</div>
+	<div class="info-row">
+		<span class="label">拥塞算法 / TTL</span>
+		<span id="stats_algo_ttl" class="value">—</span>
+	</div>
+	<canvas id="stats_chart"></canvas>
+	<p class="help-text">蓝线是下载、绿线是上传，保留最近约 3 分钟。数据由后台服务每轮采样写成快照文件，页面只读快照，不自己跑命令，所以打开这个页面不会拖慢其他页面。</p>
+</div>

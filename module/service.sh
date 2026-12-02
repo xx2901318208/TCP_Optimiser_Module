@@ -88,7 +88,7 @@ set_max_initcwnd_initrwnd() {
 		esac
 		maxBufferSize=$(cat /proc/sys/net/ipv4/tcp_rmem | awk '{print $3}')
 		maxBufferSize=${maxBufferSize:-16777216}
-		mtu=$(ip link show "$active_iface" | awk '/mtu/ {print $NF}')
+		mtu=$(ip link show "$active_iface" | awk '{for(i=1;i<=NF;i++) if($i=="mtu") {print $(i+1); exit}}')
 		mtu=${mtu:-1500}
 		mtu=$((mtu - 40))
 		maxInitrwndValue=$((maxBufferSize / mtu))
@@ -392,11 +392,12 @@ run_qdisc_watchdog() {
 	if [ -z "$target_algo" ]; then
         target_algo="cubic"
     fi
-	if [ -z "$target_qdisc" ]; then
-        if [ "$mode" = "Wi-Fi" ]; then target_qdisc="htb"; else target_qdisc="multiq"; fi
-    fi
+	# 没有标记文件时不要自作主张定 qdisc：应用路径这时也只设算法、
+	# 不动 qdisc，看门狗若硬编一个 htb/multiq 去“恢复”，反而会把
+	# 系统默认 qdisc 改掉。target_qdisc 留空 = 只盯算法、不盯 qdisc。
+
     
-    log_print "[WATCHDOG] 开始监视 $watch_iface ($target_qdisc)..."
+    log_print "[WATCHDOG] 开始监视 $watch_iface (qdisc: ${target_qdisc:-不监视}, algo: $target_algo)..."
 
     while true; do
         local link_state=""
@@ -410,7 +411,7 @@ run_qdisc_watchdog() {
         fi
 
         local current_status=$(get_active_root_qdisc "$watch_iface")
-        if ! echo "$current_status" | grep -q "$target_qdisc"; then
+        if [ -n "$target_qdisc" ] && ! echo "$current_status" | grep -q "$target_qdisc"; then
             log_print "[!] 检测到 $watch_iface 上的队列规则被篡改！"
             log_print "[!] 当前状态: $(echo "$current_status" | head -n 1)"
             log_print "[#] 正在重新应用 $target_qdisc 优化..."
@@ -761,6 +762,89 @@ apply_hosts_block() {
 	fi
 }
 
+# 123云盘广告组件清单（74 个）：停用和恢复共用这一份。
+# 以前 apply_123pan_block 里写了两遍（disable 一遍、enable 一遍），
+# 改清单要改两处，漏一处就会出现“关不掉/开不全”。收成一个函数输出，
+# 两边都从这里取。引号用单引号 heredoc，组件名里的 $ 不会被展开。
+_123pan_components() {
+	cat <<'EOF'
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$RequestInstallPermissionActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.comm.GDTFileProvider
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.SdkInterstitialActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.GdtPrivacyActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuDownloadDetailActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuRewardVideoPlayerActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuWebviewActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.core.webview.TaskCenterWebActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.meishu_ad.view.DownLoadDialogActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuAlertDialogActivity
+com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuDetailActivity
+com.mfcloudcalculate.networkdisk/com.beizi.ad.DownloadService
+com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.BdFileProvider
+com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.AppActivity
+com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.MobRewardVideoActivity
+com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.MobCPUDramaActivity
+com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.BdShellActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.comm.DownloadService
+com.mfcloudcalculate.networkdisk/com.qq.e.ads.ADActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.ads.PortraitADActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.ads.LandscapeADActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.ads.RewardvideoPortraitADActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.ads.RewardvideoLandscapeADActivity
+com.mfcloudcalculate.networkdisk/com.qq.e.ads.DialogActivity
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Activity
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Portrait_Activity
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Activity_T
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Landscape_Activity
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Activity
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_SingleTask_Activity_T
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_SingleTask_Activity
+com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.server.DownloaderServerManager
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.AdWebViewActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsFullScreenVideoActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsFullScreenLandScapeVideoActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsRewardVideoActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KSRewardLandScapeVideoActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FeedDownloadActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$KsTrendsActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ProfileHomeActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ProfileVideoDetailActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$TubeProfileActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ChannelDetailActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$TubeDetailActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$EpisodeDetailActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity1
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$GoodsPlayBackActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity2
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity3
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity4
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity5
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity6
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity7
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity8
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity9
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity10
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleTop1
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleTop2
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleInstance1
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleInstance2
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$DeveloperConfigActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivity
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTop1
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTop2
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTask1
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTask2
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleInstance1
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleInstance2
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FileDownloadService$SharedMainProcessService
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FileDownloadService$SeparateProcessService
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.DownloadService
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.ServiceProxyRemote
+com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.AdSdkFileProvider
+com.mfcloudcalculate.networkdisk/com.alipay.mobile.logmonitor.ClientMonitorExtReceiver
+EOF
+}
+
 # 把一个广告/日志文件夹或文件换成空的锁死文件（chmod 000），
 # 让广告 SDK 写不进去。根目录本身绝不动，只动里面的东西。
 _lock_123pan_path() {
@@ -795,82 +879,7 @@ apply_123pan_block() {
 	if [ -f "$MODPATH/adblock_123pan" ]; then
 		# 已经应用过、且开关文件没动过：不用重复停用
 		[ -f "$state_file" ] && [ ! "$MODPATH/adblock_123pan" -nt "$state_file" ] && return 0
-		disable_list='
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$RequestInstallPermissionActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.comm.GDTFileProvider
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.SdkInterstitialActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.GdtPrivacyActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuDownloadDetailActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuRewardVideoPlayerActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuWebviewActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.core.webview.TaskCenterWebActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.meishu_ad.view.DownLoadDialogActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuAlertDialogActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuDetailActivity
-com.mfcloudcalculate.networkdisk/com.beizi.ad.DownloadService
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.BdFileProvider
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.AppActivity
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.MobRewardVideoActivity
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.MobCPUDramaActivity
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.BdShellActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.comm.DownloadService
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.ADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.PortraitADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.LandscapeADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.RewardvideoPortraitADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.RewardvideoLandscapeADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.DialogActivity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Portrait_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Activity_T
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Landscape_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_SingleTask_Activity_T
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_SingleTask_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.server.DownloaderServerManager
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.AdWebViewActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsFullScreenVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsFullScreenLandScapeVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsRewardVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KSRewardLandScapeVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FeedDownloadActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$KsTrendsActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ProfileHomeActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ProfileVideoDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$TubeProfileActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ChannelDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$TubeDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$EpisodeDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$GoodsPlayBackActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity3
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity4
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity5
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity6
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity7
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity8
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity9
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity10
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleTop1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleTop2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleInstance1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleInstance2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$DeveloperConfigActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTop1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTop2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTask1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTask2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleInstance1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleInstance2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FileDownloadService$SharedMainProcessService
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FileDownloadService$SeparateProcessService
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.DownloadService
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.ServiceProxyRemote
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.AdSdkFileProvider
-com.mfcloudcalculate.networkdisk/com.alipay.mobile.logmonitor.ClientMonitorExtReceiver
-'
+		disable_list=$(_123pan_components)
 		for comp in $disable_list; do
 			pm disable "$comp" >/dev/null 2>&1
 		done
@@ -889,82 +898,7 @@ com.mfcloudcalculate.networkdisk/com.alipay.mobile.logmonitor.ClientMonitorExtRe
 	else
 		# 开关关了：之前没应用过就没什么可恢复的
 		[ -f "$state_file" ] || return 0
-		disable_list='
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$RequestInstallPermissionActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.comm.GDTFileProvider
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.SdkInterstitialActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.GdtPrivacyActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuDownloadDetailActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuRewardVideoPlayerActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuWebviewActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.core.webview.TaskCenterWebActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.meishu_ad.view.DownLoadDialogActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuAlertDialogActivity
-com.mfcloudcalculate.networkdisk/com.meishu.sdk.activity.MeishuDetailActivity
-com.mfcloudcalculate.networkdisk/com.beizi.ad.DownloadService
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.BdFileProvider
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.AppActivity
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.MobRewardVideoActivity
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.MobCPUDramaActivity
-com.mfcloudcalculate.networkdisk/com.baidu.mobads.sdk.api.BdShellActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.comm.DownloadService
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.ADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.PortraitADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.LandscapeADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.RewardvideoPortraitADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.RewardvideoLandscapeADActivity
-com.mfcloudcalculate.networkdisk/com.qq.e.ads.DialogActivity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Portrait_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Activity_T
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Standard_Landscape_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_SingleTask_Activity_T
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.activity.Stub_SingleTask_Activity
-com.mfcloudcalculate.networkdisk/com.bytedance.sdk.openadsdk.stub.server.DownloaderServerManager
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.AdWebViewActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsFullScreenVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsFullScreenLandScapeVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KsRewardVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.KSRewardLandScapeVideoActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FeedDownloadActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$KsTrendsActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ProfileHomeActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ProfileVideoDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$TubeProfileActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$ChannelDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$TubeDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$EpisodeDetailActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$GoodsPlayBackActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity3
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity4
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity5
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity6
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity7
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity8
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity9
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivity10
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleTop1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleTop2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleInstance1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$FragmentActivitySingleInstance2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$DeveloperConfigActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivity
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTop1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTop2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTask1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleTask2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleInstance1
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.BaseFragmentActivity$LandscapeFragmentActivitySingleInstance2
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FileDownloadService$SharedMainProcessService
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.FileDownloadService$SeparateProcessService
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.DownloadService
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.ServiceProxyRemote
-com.mfcloudcalculate.networkdisk/com.kwad.sdk.api.proxy.app.AdSdkFileProvider
-com.mfcloudcalculate.networkdisk/com.alipay.mobile.logmonitor.ClientMonitorExtReceiver
-'
+		disable_list=$(_123pan_components)
 		for comp in $disable_list; do
 			pm enable "$comp" >/dev/null 2>&1
 		done
@@ -996,15 +930,94 @@ detect_network_quality() {
 	local iface="$1"
 	local mode="$2"
 
-	# 获取网络延迟（ping）
-	local latency=$(ping -c 1 -W 1 8.8.8.8 2>/dev/null | grep "time=" | awk -F'time=' '{print $2}' | awk '{print $1}')
+	# 一次 ping -c 3 同时取延迟（第一个样本）和抖动（三个样本的极差）：
+	# 以前延迟、抖动各跑一次 ping（-c 1 再 -c 3），白多一轮进程和等待；
+	# 首页 JS 早就改成一次取两个值了，这里和它对齐。
+	local samples=$(ping -c 3 -W 1 8.8.8.8 2>/dev/null | grep "time=" | awk -F'time=' '{print $2}' | awk '{print $1}')
+	local latency=$(echo "$samples" | head -n 1)
 	latency=${latency:-"N/A"}
 	log_print "网络延迟检测 ($mode, $iface): $latency ms（仅记录，不调整参数）"
 
-	# 获取网络抖动（仅记录）
-	local jitter=$(ping -c 3 -W 1 8.8.8.8 2>/dev/null | grep "time=" | awk -F'time=' '{print $2}' | awk '{print $1}' | awk '{if(min==""){min=max=$1}; if($1>max) max=$1; if($1<min) min=$1} END {print max-min}')
+	local jitter=$(echo "$samples" | awk 'NF {if(min==""){min=max=$1}; if($1>max) max=$1; if($1<min) min=$1; n++} END {if(n>0) print max-min}')
 	jitter=${jitter:-"N/A"}
 	log_print "网络抖动检测 ($mode, $iface): $jitter ms（仅记录，不调整参数）"
+}
+
+# TTL 修改（借鉴 Net-Performance-Booster：它在 service.sh 里无条件
+# 写 ip_default_ttl=64；我们做成可选 + 可调 + 关掉恢复默认）：
+# 标记 set_ip_ttl 存在才改，值在 ttl_value 里（1-255，缺省 64）。
+# 64 是标准值；65 是开热点共享时常用的值（经手机转发一跳后，
+# 到达其他设备的包 TTL 正好回到 64）。IPv6 的 hop_limit 一起改。
+# 只在值真的变了时才写和记日志，不每轮重复刷。
+TTL_CURRENT=""
+apply_ip_ttl() {
+	if [ -f "$MODPATH/set_ip_ttl" ]; then
+		local ttl=$(cat "$MODPATH/ttl_value" 2>/dev/null)
+		case "$ttl" in
+			''|*[!0-9]*) ttl=64 ;;
+			*) [ "$ttl" -gt 255 ] && ttl=255; [ "$ttl" -lt 1 ] && ttl=1 ;;
+		esac
+		if [ "$TTL_CURRENT" != "$ttl" ]; then
+			_set /proc/sys/net/ipv4/ip_default_ttl "$ttl"
+			_set /proc/sys/net/ipv6/conf/all/hop_limit "$ttl"
+			_set /proc/sys/net/ipv6/conf/default/hop_limit "$ttl"
+			TTL_CURRENT="$ttl"
+			log_print " [+] IP TTL 已设为 $ttl（IPv6 hop limit 同步）"
+		fi
+	elif [ -n "$TTL_CURRENT" ] && [ "$TTL_CURRENT" != "64" ]; then
+		_set /proc/sys/net/ipv4/ip_default_ttl 64
+		_set /proc/sys/net/ipv6/conf/all/hop_limit 64
+		_set /proc/sys/net/ipv6/conf/default/hop_limit 64
+		TTL_CURRENT=64
+		log_print " [+] IP TTL 已恢复默认 64"
+	fi
+}
+
+# 网络统计快照（借鉴 TCP_Optimiser_RS 的统计页）：主循环每轮把当前
+# 接口的上下行速率、TCP 累计重传率、平均 RTT（每 30 秒采样一次 ss）
+# 写进一个 net_stats 小文件，WebUI 统计页只 cat 这个文件，不再自己
+# 跑一串命令。速率由相邻两轮的字节差 / 时间差算，所以换接口时清零
+# 重新起算，不会出现负数或假峰值。
+STATS_PREV_IFACE=""
+STATS_PREV_RX=0
+STATS_PREV_TX=0
+STATS_PREV_TIME=0
+STATS_RTT=""
+STATS_RTT_TIME=-30
+write_net_stats() {
+	local iface="$1"
+	local mode="$2"
+	[ -n "$iface" ] || return 0
+	local rx=0 tx=0
+	[ -f "/sys/class/net/$iface/statistics/rx_bytes" ] && rx=$(cat "/sys/class/net/$iface/statistics/rx_bytes" 2>/dev/null)
+	[ -f "/sys/class/net/$iface/statistics/tx_bytes" ] && tx=$(cat "/sys/class/net/$iface/statistics/tx_bytes" 2>/dev/null)
+	rx=${rx:-0}; tx=${tx:-0}
+	local rx_rate=0 tx_rate=0
+	if [ "$STATS_PREV_IFACE" = "$iface" ] && [ "$current_time" -gt "$STATS_PREV_TIME" ]; then
+		local dt=$((current_time - STATS_PREV_TIME))
+		[ "$rx" -ge "$STATS_PREV_RX" ] && rx_rate=$(( (rx - STATS_PREV_RX) / dt ))
+		[ "$tx" -ge "$STATS_PREV_TX" ] && tx_rate=$(( (tx - STATS_PREV_TX) / dt ))
+	fi
+	STATS_PREV_IFACE="$iface"; STATS_PREV_RX=$rx; STATS_PREV_TX=$tx; STATS_PREV_TIME=$current_time
+	local retrans=""
+	if [ -f /proc/net/snmp ]; then
+		retrans=$(awk '/^Tcp:/ {if (!h) {for (i=1;i<=NF;i++) {if ($i=="OutSegs") o=i; if ($i=="RetransSegs") r=i}; h=1; next} else {if (o && r && $o > 0) printf "%.2f", $r * 100 / $o; exit}}' /proc/net/snmp 2>/dev/null)
+	fi
+	if [ "$((current_time - STATS_RTT_TIME))" -ge 30 ] && command -v ss >/dev/null 2>&1; then
+		STATS_RTT_TIME=$current_time
+		STATS_RTT=$(ss -ti 2>/dev/null | awk -F'rtt:' '/rtt:/ {split($2, a, "/"); sum += a[1]; n++} END {if (n > 0) printf "%.1f", sum / n}')
+	fi
+	{
+		echo "iface=$iface"
+		echo "mode=$mode"
+		echo "rx_rate=$rx_rate"
+		echo "tx_rate=$tx_rate"
+		echo "retrans_pct=${retrans:-}"
+		echo "rtt_ms=${STATS_RTT:-}"
+		echo "algo=$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)"
+		echo "ttl=$(cat /proc/sys/net/ipv4/ip_default_ttl 2>/dev/null)"
+		echo "uptime=$current_time"
+	} > "$MODPATH/net_stats.tmp" 2>/dev/null && mv -f "$MODPATH/net_stats.tmp" "$MODPATH/net_stats" 2>/dev/null
 }
 
 # Start Run Code
@@ -1022,6 +1035,10 @@ change_time=0
 vowifi_pending=0
 vowifi_start_time=0
 WATCHDOG_PID=""
+stable_count=0
+loop_changed=0
+sleep_interval=5
+last_vowifi_check=0
 
 resetprop -w sys.boot_completed 0
 
@@ -1057,6 +1074,8 @@ while true; do
 			apply_wifi_hi_perf
 			# 数据低延迟同样和接口无关（有标记才开，没标记是恢复默认）
 			apply_data_low_latency
+			# TTL 修改同样和接口无关（有标记才改，没标记且改过就恢复 64）
+			apply_ip_ttl
 			
 			if [ -n "$WATCHDOG_PID" ]; then
 				kill "$WATCHDOG_PID" 2>/dev/null
@@ -1087,6 +1106,7 @@ while true; do
                 echo 0 > "$MODPATH/vowifi_state" 2>/dev/null
                 log_print "[INFO] 接口完全断开（飞行模式/互联网关闭）。"
             fi
+			loop_changed=1
 			last_mode="$new_mode"
 			change_time="$current_time"
 			rm -f "$MODPATH/force_apply"
@@ -1129,11 +1149,13 @@ while true; do
 		fi
 	fi
 
-	# Wi-Fi 已连接且不在等待期时，每 60 秒复查一次 VoWiFi，给首页的状态文件保鲜
+	# Wi-Fi 已连接且不在等待期时，每 60 秒复查一次 VoWiFi（按时间戳判断，
+# 不靠 current_time % 60 —— 自适应轮询改了间隔后整除点会漂移、漏查）
 	# （等 20 秒超时后才开通的 VoWiFi，没有这一行就永远显示“未活跃”）。
 	# dumpsys 只在后台 service 里跑，不占 WebUI 的 exec 通道。
 	if [ "$new_mode" = "Wi-Fi" ] && [ "$vowifi_pending" -eq 0 ]; then
-		if [ "$((current_time % 60))" -eq 0 ]; then
+		if [ "$((current_time - last_vowifi_check))" -ge 60 ]; then
+			last_vowifi_check=$current_time
 			vowifi=$(get_wifi_calling_state)
 			if [ "$vowifi" -eq 0 ]; then
 				echo 1 > "$MODPATH/vowifi_state" 2>/dev/null
@@ -1143,6 +1165,27 @@ while true; do
 		fi
 	fi
 
-	sleep 5
-	current_time=$((current_time + 5))
+	# 自适应轮询（借鉴 TCP_Optimiser_RS）：模式刚变 / 强制应用 /
+	# VoWiFi 等待期保持 5 秒快轮询；稳定后逐步降到 10 秒、15 秒，
+	# 减少整夜整天的无谓唤醒。VoWiFi 60 秒复查和统计的 30 秒 RTT
+	# 采样都已改成按时间戳判断（不依赖轮询间隔整除），间隔变化不
+	# 会把它们错过；代价是稳定期强制应用最长等 15 秒。
+	if [ "$loop_changed" -eq 1 ] || [ "$vowifi_pending" -eq 1 ] || [ -f "$MODPATH/force_apply" ]; then
+		stable_count=0
+	else
+		stable_count=$((stable_count + 1))
+	fi
+	loop_changed=0
+	if [ "$stable_count" -ge 8 ]; then
+		sleep_interval=15
+	elif [ "$stable_count" -ge 3 ]; then
+		sleep_interval=10
+	else
+		sleep_interval=5
+	fi
+
+	write_net_stats "$iface" "$new_mode"
+
+	sleep "$sleep_interval"
+	current_time=$((current_time + sleep_interval))
 done

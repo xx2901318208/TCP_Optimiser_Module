@@ -28,7 +28,11 @@ apply_network_optimizations() {
     _set /proc/sys/net/core/rmem_max 16777216
     _set /proc/sys/net/core/wmem_max 16777216
     _set /proc/sys/net/ipv4/tcp_max_syn_backlog 4096
-    _set /proc/sys/net/ipv4/tcp_mtu_probing 0
+    # mtu_probing=1：平时不探测，只在检测到 ICMP 黑洞（路径 MTU 被
+    # 中间设备吞掉）时才降 MTU 重试。蜂窝/VPN 链路上这种黑洞不罕见，
+    # 症状是“能连上但大页面/大文件卡死”；以前写 0 等于关掉这条自救。
+    # 不用 2（无条件全程探测）：那会给每条连接都加探测开销，没必要。
+    _set /proc/sys/net/ipv4/tcp_mtu_probing 1
     _set /proc/sys/net/ipv4/tcp_notsent_lowat 16384
 
     # 注意：/proc/sys/net/ipv6/tcp_rmem、tcp_wmem 在内核里不存在，

@@ -14,7 +14,11 @@ export async function addLog(message) {
 		const dir = router_state.moduleInformation ? router_state.moduleInformation.moduleDir : "/data/adb/modules/k-network";
 		const LOGFILE = `${dir}/service.log`;
 		const MAX_LOG_LINES = 200;
-		await exec(`echo "${formatLocalDateTime()} - ${message}" >> ${dir}/service.log`);
+		// message 是拼进双引号 shell 字符串的：先转义 " \ $ `，
+		// 不然日志内容里带这些字符会把命令拼坏（设置值来自下拉框，
+		// 现在受控，但别让明天的调用方踩这个坑）。
+		const safeMessage = String(message).replace(/(["\\$`])/g, '\\$1');
+		await exec(`echo "${formatLocalDateTime()} - ${safeMessage}" >> ${dir}/service.log`);
 		// Count lines in the log file
 		const { stdout: lineCountOutput } = await exec(`wc -l < ${LOGFILE}`);
 		let lineCount = parseInt(lineCountOutput.trim(), 10);
